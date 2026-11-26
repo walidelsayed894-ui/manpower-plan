@@ -2,12 +2,12 @@
 
 Departmental manpower planning with routed approvals:
 
-**Head of Department → Dean / Vice Chancellor / Chancellor → HR**
+**Preparer → Head of Department / Dean / Vice Chancellor / Chancellor → HR**
 
 - A Head of Department prepares a plan for their department. Each requested position records the
   position needed, number requested, current manpower, workload of the current manpower, expected
   workload of the requested position, and the justification.
-- On submitting, the Head of Department picks the next level (Dean, Vice Chancellor or Chancellor)
+- On submitting, the Head of Department picks the next level (Head of Department, Dean, Vice Chancellor or Chancellor)
   and enters that person's email. They are emailed a one-time sign-in link that opens the plan.
 - Each approver can approve and forward to a higher level or to HR (again by level and email),
   return the plan for revision, or reject it. A comment is required to return or reject. HR gives

@@ -20,16 +20,6 @@ type Approval = {
   profiles: { full_name: string | null; email: string | null } | null;
 };
 
-const ACTION_TEXT = {
-  submitted: "submitted the plan",
-  approved: "approved",
-  rejected: "rejected the plan",
-  returned: "returned the plan for revision",
-};
-
-const fmt = (d: string) =>
-  new Date(d).toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Dubai" });
-
 export default async function PlanPage({
   params,
   searchParams,
@@ -61,6 +51,12 @@ export default async function PlanPage({
     a.created_at.localeCompare(b.created_at),
   );
 
+  // The reviewer's comment is what the preparer needs after a return or rejection.
+  const lastDecision =
+    status === "returned" || status === "rejected"
+      ? approvals.filter((a) => a.action === status).at(-1)
+      : undefined;
+
   const isOwner = plan.created_by === profile.id;
   const canEdit = isOwner && (status === "draft" || status === "returned");
   const level = STATUS_LEVEL[status];
@@ -88,22 +84,15 @@ export default async function PlanPage({
         <p className="rounded-md border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-800">{notice}</p>
       )}
 
-      <section className="card text-sm">
-        <h2 className="mb-1 text-base font-medium">Where this plan is</h2>
-        {level && (
-          <p>
-            Waiting for the <strong>{LEVEL_LABEL[level]}</strong>
-            {plan.approver_email ? <> ({plan.approver_email})</> : null}
-            {level === "hr" ? " to give the final approval." : " to review it."}
-          </p>
-        )}
-        {status === "draft" && <p className="text-slate-600">Draft. Not submitted yet.</p>}
-        {status === "returned" && (
-          <p className="text-orange-700">Returned for revision. Edit it if needed, then resubmit.</p>
-        )}
-        {status === "rejected" && <p className="text-rose-700">This plan was rejected.</p>}
-        {status === "approved" && <p className="text-emerald-700">Approved. HR has given the final approval.</p>}
-      </section>
+      {lastDecision && (
+        <section className="card border-orange-200 text-sm">
+          <h2 className="mb-1 text-base font-medium">
+            {status === "returned" ? "Returned for revision" : "Rejected"} by{" "}
+            {lastDecision.profiles?.full_name ?? lastDecision.profiles?.email}
+          </h2>
+          <p className="whitespace-pre-wrap text-slate-700">{lastDecision.comment}</p>
+        </section>
+      )}
 
       {canEdit && (
         <section className="card space-y-4">
@@ -167,34 +156,6 @@ export default async function PlanPage({
             </div>
           </article>
         ))}
-      </section>
-
-      <section className="card">
-        <h2 className="mb-3 font-medium">History</h2>
-        {approvals.length === 0 ? (
-          <p className="text-sm text-slate-500">Not submitted yet.</p>
-        ) : (
-          <ul className="space-y-3 text-sm">
-            {approvals.map((a) => (
-              <li key={a.id} className="border-l-2 border-slate-200 pl-3">
-                <div>
-                  <span className="font-medium">{a.profiles?.full_name ?? a.profiles?.email}</span>
-                  {STATUS_LEVEL[a.stage] && (
-                    <span className="text-slate-500"> ({LEVEL_LABEL[STATUS_LEVEL[a.stage]!]})</span>
-                  )}{" "}
-                  {ACTION_TEXT[a.action]}
-                  {a.sent_to_level && (
-                    <span className="text-slate-600">
-                      {" "}→ sent to {LEVEL_LABEL[a.sent_to_level]} ({a.sent_to_email})
-                    </span>
-                  )}
-                </div>
-                {a.comment && <p className="mt-0.5 whitespace-pre-wrap text-slate-700">“{a.comment}”</p>}
-                <div className="text-xs text-slate-500">{fmt(a.created_at)}</div>
-              </li>
-            ))}
-          </ul>
-        )}
       </section>
     </div>
   );

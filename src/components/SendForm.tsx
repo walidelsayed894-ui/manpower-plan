@@ -10,7 +10,7 @@ export function SendForm({ planId, resubmit }: { planId: string; resubmit: boole
   return (
     <form action={action} className="space-y-3">
       <input type="hidden" name="id" value={planId} />
-      <RouteFields levels={["dean", "vice_chancellor", "chancellor"]} />
+      <RouteFields levels={["hod", "dean", "vice_chancellor", "chancellor"]} />
       <p className="text-xs text-slate-500">
         They will receive an email with a link to review and approve this plan.
       </p>

@@ -2,6 +2,7 @@ export type Role = "hod" | "dean" | "vice_chancellor" | "chancellor" | "hr" | "a
 
 export type PlanStatus =
   | "draft"
+  | "pending_hod"
   | "pending_dean"
   | "pending_vc"
   | "pending_chancellor"
@@ -39,6 +40,7 @@ export const ROLE_LABEL: Record<Role, string> = {
 
 export const STATUS_LABEL: Record<PlanStatus, string> = {
   draft: "Draft",
+  pending_hod: "Awaiting Head of Department",
   pending_dean: "Awaiting Dean",
   pending_vc: "Awaiting Vice Chancellor",
   pending_chancellor: "Awaiting Chancellor",
@@ -50,6 +52,7 @@ export const STATUS_LABEL: Record<PlanStatus, string> = {
 
 export const STATUS_STYLE: Record<PlanStatus, string> = {
   draft: "bg-slate-100 text-slate-700",
+  pending_hod: "bg-amber-100 text-amber-800",
   pending_dean: "bg-amber-100 text-amber-800",
   pending_vc: "bg-amber-100 text-amber-800",
   pending_chancellor: "bg-amber-100 text-amber-800",
@@ -59,10 +62,11 @@ export const STATUS_STYLE: Record<PlanStatus, string> = {
   returned: "bg-orange-100 text-orange-800",
 };
 
-export type Level = "dean" | "vice_chancellor" | "chancellor" | "hr";
+export type Level = "hod" | "dean" | "vice_chancellor" | "chancellor" | "hr";
 
 // Approval levels in ascending order. HR gives the final approval.
 export const LEVELS: { value: Level; label: string }[] = [
+  { value: "hod", label: "Head of Department" },
   { value: "dean", label: "Dean" },
   { value: "vice_chancellor", label: "Vice Chancellor" },
   { value: "chancellor", label: "Chancellor" },
@@ -70,6 +74,7 @@ export const LEVELS: { value: Level; label: string }[] = [
 ];
 
 export const LEVEL_LABEL: Record<Level, string> = {
+  hod: "Head of Department",
   dean: "Dean",
   vice_chancellor: "Vice Chancellor",
   chancellor: "Chancellor",
@@ -77,6 +82,7 @@ export const LEVEL_LABEL: Record<Level, string> = {
 };
 
 export const STATUS_LEVEL: Partial<Record<PlanStatus, Level>> = {
+  pending_hod: "hod",
   pending_dean: "dean",
   pending_vc: "vice_chancellor",
   pending_chancellor: "chancellor",
