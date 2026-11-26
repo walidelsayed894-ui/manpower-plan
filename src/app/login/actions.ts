@@ -40,3 +40,14 @@ export async function signOut() {
   await supabase.auth.signOut();
   redirect("/login");
 }
+
+// Completes sign-in from an emailed approval link (tokens arrive in the URL fragment).
+export async function signInFromLink(accessToken: string, refreshToken: string, next: string) {
+  const supabase = await createClient();
+  const { error } = await supabase.auth.setSession({
+    access_token: accessToken,
+    refresh_token: refreshToken,
+  });
+  if (error) redirect("/login");
+  redirect(next.startsWith("/") && !next.startsWith("//") ? next : "/");
+}

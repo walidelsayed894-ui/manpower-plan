@@ -2,13 +2,14 @@ import Link from "next/link";
 import { StatusBadge } from "@/components/StatusBadge";
 import { getProfile } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { ROLE_STAGE, type PlanStatus } from "@/lib/types";
+import type { PlanStatus } from "@/lib/types";
 
 type PlanRow = {
   id: string;
   title: string;
   plan_year: number;
   status: PlanStatus;
+  approver_email: string | null;
   updated_at: string;
   departments: { name: string } | null;
   plan_positions: { requested_count: number }[];
@@ -57,14 +58,15 @@ export default async function Dashboard() {
   const supabase = await createClient();
   const { data } = await supabase
     .from("plans")
-    .select("id, title, plan_year, status, updated_at, departments(name), plan_positions(requested_count)")
+    .select("id, title, plan_year, status, approver_email, updated_at, departments(name), plan_positions(requested_count)")
     .order("updated_at", { ascending: false });
   const plans = (data ?? []) as unknown as PlanRow[];
 
   const canCreate = profile.role === "hod" || profile.role === "admin";
-  const myStage = ROLE_STAGE[profile.role];
-  const waiting = myStage ? plans.filter((p) => p.status === myStage) : [];
-  const others = myStage ? plans.filter((p) => p.status !== myStage) : plans;
+  const isWaiting = (p: PlanRow) =>
+    p.status.startsWith("pending_") && !!profile.email && p.approver_email === profile.email;
+  const waiting = plans.filter(isWaiting);
+  const others = plans.filter((p) => !isWaiting(p));
 
   return (
     <div className="space-y-6">
@@ -85,16 +87,16 @@ export default async function Dashboard() {
         </p>
       )}
 
-      {myStage && (
-        <section className="card">
+      {waiting.length > 0 && (
+        <section className="card border-indigo-200">
           <h2 className="mb-2 font-medium">Awaiting your approval ({waiting.length})</h2>
-          <PlanTable plans={waiting} empty="Nothing is waiting for you right now." />
+          <PlanTable plans={waiting} empty="" />
         </section>
       )}
 
       <section className="card">
         <h2 className="mb-2 font-medium">
-          {profile.role === "hod" ? "Your department's plans" : myStage ? "Other plans" : "All plans"}
+          {profile.role === "hod" && profile.department_id ? "Your department's plans" : "Plans"}
         </h2>
         <PlanTable plans={others} empty="No plans yet." />
       </section>

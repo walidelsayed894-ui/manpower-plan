@@ -22,10 +22,12 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           <div className="ml-auto flex items-center gap-3 text-sm">
             <div className="text-right leading-tight">
               <div className="font-medium">{profile.full_name ?? profile.email}</div>
-              <div className="text-xs text-slate-500">
-                {ROLE_LABEL[profile.role]}
-                {profile.departments?.name ? ` · ${profile.departments.name}` : ""}
-              </div>
+              {(profile.role === "admin" || profile.role === "hr" || profile.departments?.name) && (
+                <div className="text-xs text-slate-500">
+                  {ROLE_LABEL[profile.role]}
+                  {profile.departments?.name ? ` · ${profile.departments.name}` : ""}
+                </div>
+              )}
             </div>
             <form action={signOut}>
               <button className="btn btn-secondary px-3 py-1.5">Sign out</button>

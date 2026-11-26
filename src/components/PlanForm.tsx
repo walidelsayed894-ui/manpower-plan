@@ -197,8 +197,7 @@ export function PlanForm({
       {state.error && <p className="rounded-md bg-rose-50 p-3 text-sm text-rose-700">{state.error}</p>}
 
       <div className="flex flex-wrap gap-3 border-t border-slate-200 pt-4">
-        <SubmitButton name="intent" value="submit">Save and submit for approval</SubmitButton>
-        <SubmitButton name="intent" value="save" className="btn btn-secondary">Save draft</SubmitButton>
+        <SubmitButton>Save and continue</SubmitButton>
         <Link href={plan ? `/plans/${plan.id}` : "/"} className="btn btn-secondary">
           Cancel
         </Link>

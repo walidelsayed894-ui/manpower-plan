@@ -59,17 +59,26 @@ export const STATUS_STYLE: Record<PlanStatus, string> = {
   returned: "bg-orange-100 text-orange-800",
 };
 
-// The plan status each approver role acts on.
-export const ROLE_STAGE: Partial<Record<Role, PlanStatus>> = {
-  dean: "pending_dean",
-  vice_chancellor: "pending_vc",
-  chancellor: "pending_chancellor",
-  hr: "pending_hr",
+export type Level = "dean" | "vice_chancellor" | "chancellor" | "hr";
+
+// Approval levels in ascending order. HR gives the final approval.
+export const LEVELS: { value: Level; label: string }[] = [
+  { value: "dean", label: "Dean" },
+  { value: "vice_chancellor", label: "Vice Chancellor" },
+  { value: "chancellor", label: "Chancellor" },
+  { value: "hr", label: "HR (final approval)" },
+];
+
+export const LEVEL_LABEL: Record<Level, string> = {
+  dean: "Dean",
+  vice_chancellor: "Vice Chancellor",
+  chancellor: "Chancellor",
+  hr: "HR",
 };
 
-export const STAGES: { status: PlanStatus; label: string }[] = [
-  { status: "pending_dean", label: "Dean" },
-  { status: "pending_vc", label: "Vice Chancellor" },
-  { status: "pending_chancellor", label: "Chancellor" },
-  { status: "pending_hr", label: "HR" },
-];
+export const STATUS_LEVEL: Partial<Record<PlanStatus, Level>> = {
+  pending_dean: "dean",
+  pending_vc: "vice_chancellor",
+  pending_chancellor: "chancellor",
+  pending_hr: "hr",
+};

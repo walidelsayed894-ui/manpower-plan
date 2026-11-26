@@ -14,5 +14,5 @@ export const getProfile = cache(async (): Promise<Profile> => {
     .eq("id", auth.user.id)
     .single();
   if (!data) redirect("/login");
-  return data as unknown as Profile;
+  return { ...(data as unknown as Profile), email: auth.user.email?.toLowerCase() ?? null };
 });

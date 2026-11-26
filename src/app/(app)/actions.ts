@@ -1,9 +1,11 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import type { Position, Role } from "@/lib/types";
+import { notifyApprover } from "@/lib/notify";
+import { LEVEL_LABEL, type Level, type Position, type Role } from "@/lib/types";
 
 export type FormState = { error?: string };
 
@@ -12,7 +14,6 @@ export async function savePlan(_prev: FormState, formData: FormData): Promise<Fo
   const title = String(formData.get("title") ?? "").trim();
   const year = Number(formData.get("plan_year"));
   const summary = String(formData.get("summary") ?? "").trim() || null;
-  const intent = String(formData.get("intent") ?? "save");
 
   let positions: Position[];
   try {
@@ -47,22 +48,35 @@ export async function savePlan(_prev: FormState, formData: FormData): Promise<Fo
   });
   if (error) return { error: error.message };
 
-  if (intent === "submit") {
-    const { error: submitError } = await supabase.rpc("submit_plan", { p_plan_id: planId });
-    if (submitError) return { error: `Saved as draft, but not submitted: ${submitError.message}` };
-  }
-
   revalidatePath("/");
   redirect(`/plans/${planId}`);
 }
 
-export async function submitPlan(formData: FormData) {
+// Emails the next approver a sign-in link to the plan and returns a notice for the sender.
+async function sendLink(email: string, level: Level, planId: string) {
+  const h = await headers();
+  const origin = h.get("origin") ?? `https://${h.get("host")}`;
+  const failure = await notifyApprover(email, planId, origin);
+  const who = `${LEVEL_LABEL[level]} (${email})`;
+  return failure
+    ? `Sent to ${who}, but the email could not be delivered (${failure}). Please share this page's link with them.`
+    : `Sent to ${who}. They have been emailed a link to this plan.`;
+}
+
+export async function submitPlan(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = String(formData.get("id"));
+  const level = String(formData.get("level") ?? "") as Level;
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+  if (!level) return { error: "Choose the next approval level." };
+  if (!email) return { error: "Enter the approver's email address." };
+
   const supabase = await createClient();
-  const { error } = await supabase.rpc("submit_plan", { p_plan_id: id });
-  if (error) redirect(`/plans/${id}?error=${encodeURIComponent(error.message)}`);
+  const { error } = await supabase.rpc("submit_plan", { p_plan_id: id, p_level: level, p_email: email });
+  if (error) return { error: error.message };
+
+  const notice = await sendLink(email, level, id);
   revalidatePath("/");
-  redirect(`/plans/${id}`);
+  redirect(`/plans/${id}?notice=${encodeURIComponent(notice)}`);
 }
 
 export async function deletePlan(formData: FormData) {
@@ -78,17 +92,27 @@ export async function reviewPlan(_prev: FormState, formData: FormData): Promise<
   const id = String(formData.get("id"));
   const action = String(formData.get("decision"));
   const comment = String(formData.get("comment") ?? "");
+  const isFinal = formData.get("final") === "1";
+  const forward = action === "approved" && !isFinal;
+  const level = String(formData.get("level") ?? "") as Level;
+  const email = String(formData.get("email") ?? "").trim().toLowerCase();
+
+  if (forward && !level) return { error: "Choose the level to forward the plan to." };
+  if (forward && !email) return { error: "Enter the next approver's email address." };
 
   const supabase = await createClient();
   const { error } = await supabase.rpc("review_plan", {
     p_plan_id: id,
     p_action: action,
     p_comment: comment,
+    p_next_level: forward ? level : null,
+    p_next_email: forward ? email : null,
   });
   if (error) return { error: error.message };
 
+  const notice = forward ? await sendLink(email, level, id) : "";
   revalidatePath("/");
-  redirect(`/plans/${id}`);
+  redirect(`/plans/${id}${notice ? `?notice=${encodeURIComponent(notice)}` : ""}`);
 }
 
 // --- Administration ---------------------------------------------------------
