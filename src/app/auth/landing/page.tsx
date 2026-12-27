@@ -35,7 +35,7 @@ export default function LandingPage() {
             <p className="text-rose-700">{error}</p>
             <p className="mt-3 text-slate-600">
               You can still{" "}
-              <Link href="/login" className="font-medium text-indigo-600 hover:underline">
+              <Link href="/login" className="font-medium text-brand hover:underline">
                 sign in
               </Link>{" "}
               with the same email address; the plan will be waiting on your dashboard.

@@ -1,3 +1,5 @@
+import type { Org, Priority } from "./planning";
+
 export type Role = "hod" | "dean" | "vice_chancellor" | "chancellor" | "hr" | "admin";
 
 export type PlanStatus =
@@ -27,7 +29,21 @@ export type Position = {
   current_workload: string;
   expected_workload: string;
   justification: string;
+  unit_cost: number;
+  priority: Priority;
 };
+
+export type Item = {
+  category: string;
+  item: string;
+  details: string;
+  quantity: number;
+  unit_cost: number;
+  priority: Priority;
+  justification: string;
+};
+
+export type Unit = { id: string; name: string; org: Org; parent_id: string | null };
 
 export const ROLE_LABEL: Record<Role, string> = {
   hod: "Head of Department",

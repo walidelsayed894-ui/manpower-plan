@@ -14,9 +14,9 @@ export default function LoginPage() {
     <main className="flex min-h-screen items-center justify-center px-4 py-10">
       <div className="w-full max-w-sm">
         <div className="mb-6 text-center">
-          <h1 className="text-2xl font-semibold tracking-tight">ManPower Plan</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            Departmental manpower planning and approval
+          <h1 className="text-3xl font-bold">Annual resource planning</h1>
+          <p className="mt-1 text-slate-600">
+            Staff, equipment and other resources for AKH and AKUHS
           </p>
         </div>
 
@@ -61,7 +61,7 @@ export default function LoginPage() {
             {mode === "in" ? "No account yet?" : "Already registered?"}{" "}
             <button
               type="button"
-              className="font-medium text-indigo-600 hover:underline"
+              className="font-medium text-brand hover:underline"
               onClick={() => setMode(mode === "in" ? "up" : "in")}
             >
               {mode === "in" ? "Create one" : "Sign in"}

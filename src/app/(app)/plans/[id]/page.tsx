@@ -1,12 +1,17 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { OrgTheme } from "@/components/OrgTheme";
+import { PlanLines } from "@/components/PlanLines";
+import { RepeatForm } from "@/components/RepeatForm";
 import { ReviewForm } from "@/components/ReviewForm";
 import { SendForm } from "@/components/SendForm";
 import { StatusBadge } from "@/components/StatusBadge";
 import { SubmitButton } from "@/components/SubmitButton";
 import { getProfile } from "@/lib/auth";
+import { LAST_YEAR, aed, planTotal } from "@/lib/planning";
 import { createClient } from "@/lib/supabase/server";
-import { LEVEL_LABEL, STATUS_LEVEL, type Level, type PlanStatus, type Position } from "@/lib/types";
+import { LEVEL_LABEL, STATUS_LEVEL, type Item, type Level, type PlanStatus, type Position } from "@/lib/types";
+import { getUnits } from "@/lib/units";
 import { deletePlan } from "../../actions";
 
 type Approval = {
@@ -31,20 +36,25 @@ export default async function PlanPage({
   const { error, notice } = await searchParams;
   const profile = await getProfile();
   const supabase = await createClient();
+  const units = await getUnits();
 
   const { data: plan } = await supabase
     .from("plans")
     .select(
-      "id, title, plan_year, summary, status, approver_email, created_by, submitted_at, departments(name), creator:profiles!plans_created_by_fkey(full_name, email), plan_positions(position_title, requested_count, current_manpower, current_workload, expected_workload, justification, sort_order), plan_approvals(id, stage, action, comment, created_at, sent_to_level, sent_to_email, profiles(full_name, email))",
+      "id, title, plan_year, summary, status, approver_email, created_by, submitted_at, department_id, creator:profiles!plans_created_by_fkey(full_name, email), plan_positions(position_title, requested_count, current_manpower, current_workload, expected_workload, justification, unit_cost, priority, sort_order), plan_items(category, item, details, quantity, unit_cost, priority, justification, sort_order), plan_approvals(id, stage, action, comment, created_at, sent_to_level, sent_to_email, profiles(full_name, email))",
     )
     .eq("id", id)
     .maybeSingle();
   if (!plan) notFound();
 
   const status = plan.status as PlanStatus;
-  const department = plan.departments as unknown as { name: string } | null;
+  const unit = units.get(plan.department_id);
+  const parent = unit && units.parent(unit);
   const creator = plan.creator as unknown as { full_name: string | null; email: string | null } | null;
   const positions = [...(plan.plan_positions as (Position & { sort_order: number })[])].sort(
+    (a, b) => a.sort_order - b.sort_order,
+  );
+  const items = [...(plan.plan_items as (Item & { sort_order: number })[])].sort(
     (a, b) => a.sort_order - b.sort_order,
   );
   const approvals = [...(plan.plan_approvals as unknown as Approval[])].sort((a, b) =>
@@ -61,20 +71,28 @@ export default async function PlanPage({
   const canEdit = isOwner && (status === "draft" || status === "returned");
   const level = STATUS_LEVEL[status];
   const canReview = !!level && !!profile.email && plan.approver_email === profile.email;
+  const justified = items.filter((x) => x.justification);
   const totalRequested = positions.reduce((sum, p) => sum + p.requested_count, 0);
 
   return (
     <div className="space-y-6">
+      {unit && <OrgTheme org={unit.org} />}
       <div>
-        <Link href="/" className="text-sm text-slate-500 hover:underline">← All plans</Link>
+        <Link href="/plans" className="text-slate-600 hover:underline">← All plans</Link>
         <div className="mt-2 flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold">{plan.title}</h1>
-            <p className="text-sm text-slate-500">
-              {department?.name} · {plan.plan_year} · prepared by {creator?.full_name ?? creator?.email}
+            <h1 className="text-3xl font-bold">{plan.title}</h1>
+            <p className="text-slate-600">
+              {unit?.org}
+              {parent && ` › ${parent.name}`} › {unit?.name} · {plan.plan_year} · prepared by {creator?.full_name ?? creator?.email}
             </p>
           </div>
-          <StatusBadge status={status} />
+          <div className="text-right">
+            <StatusBadge status={status} />
+            <div className="mt-1 text-2xl font-bold">
+              {aed(planTotal({ plan_positions: positions, plan_items: items }))}
+            </div>
+          </div>
         </div>
       </div>
 
@@ -86,7 +104,7 @@ export default async function PlanPage({
 
       {lastDecision && (
         <section className="card border-orange-200 text-sm">
-          <h2 className="mb-1 text-base font-medium">
+          <h2 className="mb-1 text-xl font-bold">
             {status === "returned" ? "Returned for revision" : "Rejected"} by{" "}
             {lastDecision.profiles?.full_name ?? lastDecision.profiles?.email}
           </h2>
@@ -97,7 +115,7 @@ export default async function PlanPage({
       {canEdit && (
         <section className="card space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h2 className="font-medium">Submit for approval</h2>
+            <h2 className="text-xl font-bold">Submit for approval</h2>
             <div className="flex items-center gap-2">
               <Link href={`/plans/${plan.id}/edit`} className="btn btn-secondary">Edit plan</Link>
               {status === "draft" && (
@@ -113,22 +131,28 @@ export default async function PlanPage({
       )}
 
       {canReview && level && (
-        <section className="card border-indigo-200">
-          <h2 className="mb-3 font-medium">Your decision as {LEVEL_LABEL[level]}</h2>
+        <section className="card border-brand">
+          <h2 className="mb-3 text-xl font-bold">Your decision as {LEVEL_LABEL[level]}</h2>
           <ReviewForm planId={plan.id} level={level} />
         </section>
       )}
 
       {plan.summary && (
         <section className="card">
-          <h2 className="mb-1 font-medium">Summary</h2>
+          <h2 className="mb-1 text-xl font-bold">Summary</h2>
           <p className="whitespace-pre-wrap text-sm text-slate-700">{plan.summary}</p>
         </section>
       )}
 
+      <section>
+        <h2 className="mb-2 text-2xl font-bold">Everything requested</h2>
+        <PlanLines plan={{ plan_positions: positions, plan_items: items }} />
+      </section>
+
+      {positions.length > 0 && (
       <section className="space-y-4">
-        <h2 className="font-medium">
-          Requested positions ({totalRequested} across {positions.length}{" "}
+        <h2 className="text-xl font-bold">
+          Staff posts in detail ({totalRequested} across {positions.length}{" "}
           {positions.length === 1 ? "role" : "roles"})
         </h2>
         {positions.map((p, i) => (
@@ -157,6 +181,27 @@ export default async function PlanPage({
           </article>
         ))}
       </section>
+      )}
+
+      {justified.length > 0 && (
+        <section className="card">
+          <h2 className="mb-3 text-xl font-bold">Why the other resources are needed</h2>
+          <dl className="space-y-3">
+            {justified.map((x, i) => (
+              <div key={i}>
+                <dt className="font-medium">{x.item}</dt>
+                <dd className="whitespace-pre-wrap text-slate-700">{x.justification}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
+
+      {unit && units.canPlan(unit.id) && plan.plan_year < LAST_YEAR && (
+        <section className="card bg-brand-soft!">
+          <RepeatForm planId={plan.id} year={plan.plan_year} />
+        </section>
+      )}
     </div>
   );
 }

@@ -5,9 +5,12 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { notifyApprover } from "@/lib/notify";
-import { LEVEL_LABEL, type Level, type Position, type Role } from "@/lib/types";
+import { ITEM_CATEGORIES, PRIORITIES, isOrg } from "@/lib/planning";
+import { LEVEL_LABEL, type Item, type Level, type Position, type Role } from "@/lib/types";
 
 export type FormState = { error?: string };
+
+const validCost = (n: number) => Number.isFinite(n) && n >= 0;
 
 export async function savePlan(_prev: FormState, formData: FormData): Promise<FormState> {
   const id = String(formData.get("id") ?? "") || null;
@@ -15,16 +18,21 @@ export async function savePlan(_prev: FormState, formData: FormData): Promise<Fo
   const year = Number(formData.get("plan_year"));
   const summary = String(formData.get("summary") ?? "").trim() || null;
 
+  const department = String(formData.get("department_id") ?? "") || null;
+
   let positions: Position[];
+  let items: Item[];
   try {
     positions = JSON.parse(String(formData.get("positions") ?? "[]"));
+    items = JSON.parse(String(formData.get("items") ?? "[]"));
   } catch {
-    return { error: "Could not read the positions. Please try again." };
+    return { error: "Could not read the plan. Please try again." };
   }
 
   if (!title) return { error: "Please give the plan a title." };
   if (!Number.isInteger(year)) return { error: "Please enter a valid year." };
-  if (positions.length === 0) return { error: "Add at least one position." };
+  if (positions.length + items.length === 0)
+    return { error: "Add at least one staff post or item." };
   for (const [i, p] of positions.entries()) {
     const n = i + 1;
     if (!p.position_title?.trim()) return { error: `Position ${n}: enter the position title.` };
@@ -36,6 +44,17 @@ export async function savePlan(_prev: FormState, formData: FormData): Promise<Fo
     if (!p.expected_workload?.trim())
       return { error: `Position ${n}: describe the workload expected for the new position.` };
     if (!p.justification?.trim()) return { error: `Position ${n}: enter the justification.` };
+    if (!validCost(p.unit_cost)) return { error: `Position ${n}: enter the cost as 0 or more.` };
+    if (!PRIORITIES.includes(p.priority)) return { error: `Position ${n}: choose a priority.` };
+  }
+  for (const [i, x] of items.entries()) {
+    const n = i + 1;
+    if (!x.item?.trim()) return { error: `Item ${n}: enter the item or resource.` };
+    if (!ITEM_CATEGORIES.includes(x.category)) return { error: `Item ${n}: choose a category.` };
+    if (!Number.isInteger(x.quantity) || x.quantity < 1)
+      return { error: `Item ${n}: the quantity must be at least 1.` };
+    if (!validCost(x.unit_cost)) return { error: `Item ${n}: enter the cost as 0 or more.` };
+    if (!PRIORITIES.includes(x.priority)) return { error: `Item ${n}: choose a priority.` };
   }
 
   const supabase = await createClient();
@@ -45,11 +64,56 @@ export async function savePlan(_prev: FormState, formData: FormData): Promise<Fo
     p_year: year,
     p_summary: summary,
     p_positions: positions,
+    p_items: items,
+    p_department_id: department,
   });
   if (error) return { error: error.message };
 
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   redirect(`/plans/${planId}`);
+}
+
+const yearList = (years: number[]) =>
+  years.length > 2 && years.at(-1)! - years[0] === years.length - 1
+    ? `${years[0]} to ${years.at(-1)}`
+    : years.join(", ");
+
+// Copies last year's plan of a unit into the chosen year as a draft.
+export async function copyFromYear(formData: FormData) {
+  const year = Number(formData.get("year"));
+  const back = String(formData.get("back") ?? "/");
+  const to = back.startsWith("/") && !back.startsWith("//") ? back : "/";
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("copy_plan", {
+    p_plan_id: String(formData.get("id")),
+    p_from: year,
+    p_to: year,
+  });
+  revalidatePath("/", "layout");
+  const message = error
+    ? `error=${encodeURIComponent(error.message)}`
+    : `notice=${encodeURIComponent(data.length ? `Copied to ${year} as a draft.` : `There is already a ${year} plan.`)}`;
+  redirect(`${to}${to.includes("?") ? "&" : "?"}${message}`);
+}
+
+// Repeats a plan every year up to the chosen one.
+export async function repeatPlan(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = String(formData.get("id"));
+  const from = Number(formData.get("from"));
+  const until = Number(formData.get("until"));
+  if (!until) return { error: "Choose the last year." };
+  const supabase = await createClient();
+  const { data, error } = await supabase.rpc("copy_plan", { p_plan_id: id, p_from: from, p_to: until });
+  if (error) return { error: error.message };
+
+  const created = data as number[];
+  const skipped = until - from + 1 - created.length;
+  revalidatePath("/", "layout");
+  if (!created.length) return { error: "Every one of those years already has a plan." };
+  const notice =
+    `Drafts created for ${yearList(created)}.` +
+    (skipped ? ` ${skipped} year${skipped === 1 ? "" : "s"} left as they were because they already have a plan.` : "");
+  redirect(`/plans/${id}?notice=${encodeURIComponent(notice)}`);
 }
 
 // Emails the next approver a sign-in link to the plan and returns a notice for the sender.
@@ -75,7 +139,7 @@ export async function submitPlan(_prev: FormState, formData: FormData): Promise<
   if (error) return { error: error.message };
 
   const notice = await sendLink(email, level, id);
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   redirect(`/plans/${id}?notice=${encodeURIComponent(notice)}`);
 }
 
@@ -84,7 +148,7 @@ export async function deletePlan(formData: FormData) {
   const supabase = await createClient();
   const { error } = await supabase.from("plans").delete().eq("id", id);
   if (error) redirect(`/plans/${id}?error=${encodeURIComponent(error.message)}`);
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   redirect("/");
 }
 
@@ -111,20 +175,62 @@ export async function reviewPlan(_prev: FormState, formData: FormData): Promise<
   if (error) return { error: error.message };
 
   const notice = forward ? await sendLink(email, level, id) : "";
-  revalidatePath("/");
+  revalidatePath("/", "layout");
   redirect(`/plans/${id}${notice ? `?notice=${encodeURIComponent(notice)}` : ""}`);
 }
 
 // --- Administration ---------------------------------------------------------
 
-export async function addDepartment(_prev: FormState, formData: FormData): Promise<FormState> {
-  const name = String(formData.get("name") ?? "").trim();
-  if (!name) return { error: "Enter a department name." };
+// Adds a department, a sub-department, or both at once.
+export async function addUnit(_prev: FormState, formData: FormData): Promise<FormState> {
+  const org = formData.get("org");
+  const choice = String(formData.get("department") ?? "");
+  const newName = String(formData.get("new_department") ?? "").trim();
+  const sub = String(formData.get("sub") ?? "").trim();
+  if (!isOrg(org)) return { error: "Choose the organization." };
+  if (!choice) return { error: "Choose a department, or “Add a new department”." };
+  if (choice === "new" && !newName) return { error: "Enter the new department's name." };
+  if (choice !== "new" && !sub) return { error: "Enter the sub-department's name." };
+
   const supabase = await createClient();
-  const { error } = await supabase.from("departments").insert({ name });
-  if (error)
-    return { error: error.code === "23505" ? "That department already exists." : error.message };
-  revalidatePath("/admin");
+  let parent = choice;
+  if (choice === "new") {
+    const { data, error } = await supabase
+      .from("departments").insert({ org, name: newName }).select("id").single();
+    if (error)
+      return { error: error.code === "23505" ? `${newName} already exists in ${org}.` : error.message };
+    parent = data.id;
+  }
+  if (sub) {
+    const { error } = await supabase.from("departments").insert({ org, parent_id: parent, name: sub });
+    if (error) return { error: error.code === "23505" ? `${sub} already exists there.` : error.message };
+  }
+  revalidatePath("/", "layout");
+  return {};
+}
+
+export async function editUnit(_prev: FormState, formData: FormData): Promise<FormState> {
+  const id = String(formData.get("id"));
+  const supabase = await createClient();
+
+  if (formData.get("intent") === "remove") {
+    const { count } = await supabase
+      .from("profiles").select("id", { count: "exact", head: true }).eq("department_id", id);
+    if (count) return { error: "People are linked to it. Move them to another department first." };
+    const { data, error } = await supabase.from("departments").delete().eq("id", id).select("id");
+    if (error)
+      return {
+        error: error.code === "23503" ? "It has plans or sub-departments. Remove those first." : error.message,
+      };
+    if (!data.length) return { error: "Only administrators can remove departments." };
+  } else {
+    const name = String(formData.get("name") ?? "").trim();
+    if (!name) return { error: "Enter a name." };
+    const { data, error } = await supabase.from("departments").update({ name }).eq("id", id).select("id");
+    if (error) return { error: error.code === "23505" ? "That name is already used there." : error.message };
+    if (!data.length) return { error: "Only administrators can rename departments." };
+  }
+  revalidatePath("/", "layout");
   return {};
 }
 
@@ -145,6 +251,6 @@ export async function updateUser(_prev: FormState, formData: FormData): Promise<
     .select("id");
   if (error) return { error: error.message };
   if (!data?.length) return { error: "Only administrators can change users." };
-  revalidatePath("/admin");
+  revalidatePath("/", "layout");
   return {};
 }
