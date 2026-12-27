@@ -13,27 +13,29 @@ Departmental manpower planning with routed approvals:
   return the plan for revision, or reject it. A comment is required to return or reject. HR gives
   the final approval.
 - Only the person whose sign-in email matches the named approver can act on a plan.
-- The first account to sign up becomes the administrator. Administrators create departments and
+- Logins are shared with the other AKUHS apps. People join ManPower as Heads of Department the first
+  time they open it. Administrators create departments and
   assign Heads of Department to them under **Administration**.
 
 ## Stack
 
 - Next.js (App Router, server actions) deployed on Vercel
-- Supabase: Postgres, Auth, row level security. Schema and workflow functions are in
-  `supabase/migrations`.
+- Supabase: Postgres, Auth, row level security. The database is the "manpower"
+  schema of the shared AKUHS Recruitment project (`supabase/shared-project`); the connection details
+  are in `src/lib/supabase/config.ts`. `supabase/migrations` is the history of the former
+  stand-alone project: do not run those files on the shared project.
 
 ## Run locally
 
 ```bash
-cp .env.example .env.local
 npm install
 npm run dev
 ```
 
 ## Supabase auth settings
 
-In Supabase → Authentication → URL Configuration, set **Site URL** to the deployed app URL and add
-`<app url>/**` to **Redirect URLs** so confirmation and approval links return to the app.
+In Supabase → Authentication → URL Configuration, add `<app url>/**` to
+**Redirect URLs** (the Site URL is shared with the other apps) so confirmation and approval links return to the app.
 
 Approval emails are sent by Supabase Auth (the "Magic Link" and "Confirm signup" templates). The
 built-in sender is limited to a few emails per hour; configure custom SMTP for real use.

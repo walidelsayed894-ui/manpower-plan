@@ -32,6 +32,9 @@ export async function signUp(_prev: AuthState, formData: FormData): Promise<Auth
   });
   if (error) return { error: error.message };
   if (data.session) redirect("/");
+  // Supabase reports an already registered email as a user without identities.
+  if (data.user && !data.user.identities?.length)
+    return { error: "You already have an AKUHS login. Sign in with the password you use for the other AKUHS apps." };
   return { message: "Account created. Check your email for the confirmation link, then sign in." };
 }
 
